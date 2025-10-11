@@ -1,0 +1,66 @@
+clc;
+clear;
+close all;
+
+%% Simulation Parameters
+bit_rate = 10e9;            % 10 Gbps
+n_bits = 1000;              % Number of bits
+lambda = 1550e-9;           % Wavelength (m)
+c = 3e8;                    % Speed of light
+Tbit = 1/bit_rate;          % Bit duration
+
+%% Generate Random NRZ Data
+data = randi([0 1],1,n_bits);
+t = linspace(0, n_bits*Tbit, n_bits); 
+
+% NRZ pulse shaping
+tx_signal = 2*data - 1; % 1 -> +1, 0 -> -1
+
+%% Fiber Parameters
+L = 50e3;               % Fiber length in meters (50 km)
+D = 16e-6;              % Chromatic dispersion ps/nm/km -> converted
+S = 0;                  % Dispersion slope ignored
+c_D = D * 1e-6;         % Convert to s/m^2
+
+%% Frequency vector
+fs = bit_rate*10;        % Oversampling factor
+N = length(tx_signal)*10;
+f = linspace(-fs/2, fs/2, N);
+
+%% Transfer function of fiber (Dispersion)
+beta2 = - (lambda^2/(2*pi*c)) * c_D;   % s^2/m
+H_fiber = exp(-1j*0.5*beta2*(2*pi*f).^2*L);
+
+%% Apply dispersion in frequency domain
+tx_upsampled = repelem(tx_signal,10);
+TX = fftshift(fft(tx_upsampled, N));
+RX = TX .* H_fiber;
+rx_signal = ifft(ifftshift(RX));
+
+%% Dispersion Compensating Fiber (DCF) Parameters
+L_DCF = 10e3;           % 10 km DCF
+D_DCF = -80e-6;         % Negative dispersion ps/nm/km
+c_DCF = D_DCF*1e-6;
+beta2_DCF = - (lambda^2/(2*pi*c)) * c_DCF;
+H_DCF = exp(-1j*0.5*beta2_DCF*(2*pi*f).^2*L_DCF);
+
+%% Apply DCF
+RX_DCF = RX .* H_DCF;
+rx_dcf_signal = ifft(ifftshift(RX_DCF));
+
+%% Plot Results
+figure;
+subplot(3,1,1);
+plot(tx_upsampled,'LineWidth',1.5);
+title('Transmitted NRZ Signal');
+xlabel('Samples'); ylabel('Amplitude');
+
+subplot(3,1,2);
+plot(real(rx_signal),'LineWidth',1.5);
+title('Received Signal after Fiber (Dispersion)');
+xlabel('Samples'); ylabel('Amplitude');
+
+subplot(3,1,3);
+plot(real(rx_dcf_signal),'LineWidth',1.5);
+title('Received Signal after Dispersion Compensation');
+xlabel('Samples'); ylabel('Amplitude');
